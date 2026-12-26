@@ -106,9 +106,13 @@ for item in st.session_state.history:
         st.write(item["value"])
 question = st.chat_input("apna sawal likhen")
 if question:
-    decision = route(question)
-    with st.spinner("Jawab nikala ja raha hai..."):
-        answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
+        try:
+            decision = route(question)
+            with st.spinner("Jawab nikala ja raha hai..."):
+                answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
+        except Exception:
+            answer = "Sorry, abhi jawab nahi aa araha. Thodi dair baad dobara try karen."
+            decision = {"task": "tutor", "topic": ""}
         st.session_state.history.append({"type": "text", "value": question})
         if decision["task"] == "mcq":
             st.session_state.history.append({"type": "mcq", "value": json.loads(answer), "id": len(st.session_state.history)})
