@@ -1,0 +1,5 @@
+.streamlit/
+.venv/
+app_backup.py
+upload_chunks.py
+__pycache__/
