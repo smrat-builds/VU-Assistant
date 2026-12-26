@@ -91,33 +91,35 @@ st.caption("Independent student tool, not affiliated with Virtual University. CS
 if "history" not in st.session_state:
     st.session_state.history = []
 for item in st.session_state.history:
-    if item["type"] == "mcq":
-        for i, mcq in enumerate(item["value"]):
-            st.write(mcq["question"])
-            chosen = st.radio("Apna jawab chunein", mcq["options"], index=None, key=f"mcq_{item['id']}_{i}")
-            if chosen is not None:
-                if chosen == mcq["options"][mcq["correct"]]:
-                    st.success("Sahi jawab!")
-                else:
-                    st.error("Ghalat Jawab.")
-                st.write(mcq["explanation"])
+    with st.chat_message(item.get("role", "assistant")):
+        if item["type"] == "mcq":
+            for i, mcq in enumerate(item["value"]):                                             
+                st.write(mcq["question"])
+                chosen = st.radio("Apna jawab chunein", mcq["options"], index=None, key=f"mcq_{item['id']}_{i}")
+                if chosen is not None:
+                    if chosen == mcq["options"][mcq["correct"]]:
+                        st.success("Sahi jawab!")
+                    else:
+                        st.error("Ghalat Jawab.")
+                    st.write(mcq["explanation"])
 
-    else:
-        st.write(item["value"])
+        else:
+            st.write(item["value"])
 question = st.chat_input("apna sawal likhen")
 if question:
         try:
             decision = route(question)
             with st.spinner("Jawab nikala ja raha hai..."):
                 answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
-        except Exception:
+        except Exception as e:
+            
             answer = "Sorry, abhi jawab nahi aa araha. Thodi dair baad dobara try karen."
             decision = {"task": "tutor", "topic": ""}
-        st.session_state.history.append({"type": "text", "value": question})
+        st.session_state.history.append({"type": "text", "role": "user", "value": question})
         if decision["task"] == "mcq":
-            st.session_state.history.append({"type": "mcq", "value": json.loads(answer), "id": len(st.session_state.history)})
+            st.session_state.history.append({"type": "mcq", "role": "assistant", "value": json.loads(answer), "id": len(st.session_state.history)})
         else:
-            st.session_state.history.append({"type": "text", "value": answer})
+            st.session_state.history.append({"type": "text", "role": "assistant", "value": answer})
         st.session_state.last_question = question
         st.session_state.last_answer = answer
         st.rerun()
