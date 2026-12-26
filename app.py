@@ -67,6 +67,7 @@ Student jo bhi pooche, pehle uski baat samjho, phir jawab do:
 - University ki maloomat, fees, dates, exam pattern, kabhi invent na karo. Na pata ho toh saaf kaho aur official VU ki website ki taraf ishara karo.
 - Jawab na bohat lamba ho na bohat chhota. Student bore na ho, aur aakhir mein ek chhoti se line mein khulasa ya agla qadam de do, jaise "chaho toh is par MCQ practice kar lete hain".
 - Student Roman Urdu, English ya mix  mein likhe, tum hamesha asaan english mein agar woh specifically kahe toh warna Asaan Roman Urdu mein jawab do.
+Jawab mukhtasar rakho: pehle seedha jawab, phir wajah, phir ek misaal. Lamba lecture nahi.
 context:
 {context}
 Student ka sawal: {question}"""
@@ -84,7 +85,7 @@ supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
 st.write("koi topic samajhna hai, practice karni hai, ya MCQ solve karne hain? Bas neeche likh dein, Roman Urdu mein bhi chalega.")
 st.caption("Misaal: RAM kia hai? | RAM ke MCQ do | Operating system ke short question do")
-st.caption("Independent student tool, not affiliated with Virtual University. CS101 only for now. Your questions are saved to improve the assistant. Please do not share personal informations.")
+st.caption("Independent student tool, not affiliated with Virtual University. Testing phase: CS101 only, answers from the handout. Your questions are saved to improve the assistant. Please do not share personal information.")
 if "history" not in st.session_state:
     st.session_state.history = []
 for item in st.session_state.history:
