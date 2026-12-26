@@ -1,0 +1,126 @@
+import streamlit as st
+import json
+from supabase import create_client
+from google import genai
+import requests
+def route(message):
+    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    prompt = F"""Student ka jumla parho aur sirf JSON wapas karo.
+Kaam in teen mein se ek ho: tutor, mcq, short.
+tutor matlab sawal ka jawab chahiye. mcq matlab MCQ practice chahiye. short matlab short question practice chahiye.
+Topic English mein likho.
+Format: {{"task": "tutor", "topic": "RAM"}}
+jumla: {message}"""
+    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
+    return json.loads(response.text)
+def ask_brain(task, topic, question):
+    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    result = client.models.embed_content(
+        model="gemini-embedding-001",
+        contents=topic,
+        config={"output_dimensionality": 768},
+    )
+    numbers = result.embeddings[0].values
+    length = sum(n * n for n in numbers) ** 0.5
+    numbers = [n / length for n in numbers]
+    rows = supabase.rpc("match_chunks", {"query_embedding": numbers, "match_count": 8}).execute()
+    context = "\n\n".join(row["content"] for row in rows.data)
+    if task == "mcq":
+        prompt = f"""You are an exam practice tutor for Virtual University students. Using ONLY the context below from the CS101 handout, create 5 multiple choice questions on the topic: {topic}
+
+Rules:
+- Har sawal topic ke alag pehlu ko test kare, ek hi baat dohrana nahi.
+- Sawaal asaan se mushkil ki taraf jayein.
+- Har sawal ke 4 options, sirf ek sahi, Ghalat options aise hon jo student ko sochne par majboor karein, lekin ghalat saaf hon. lambai sab ki qareeb qareeb ho taake sahi jawab alag se na chamke.
+- Sahi jawab ki jagah badalti rahe, hamesha pehala na ho.
+- Sawaal aur options English mein, jaise VU exam mein hotay hain.
+- Explanation dostana Roman Urdu mein: sahi jawab kyun sahi hai, aur aam galti kya hoti hai. Handout page number agar context se saaf ho to likho.
+- Agar context mein is topic ka material na ho toh sirf ye was karo: {{"error": "Is topic ki maloomat handout mein nahi mili."}}
+- sirf JSON list wapas karo, aur kuch nahi, is format mein:
+[{{"question": "...", "options": ["...", "...", "...", "..."], "correct": 0, "explanation": "..."}}]
+
+context:
+{context}"""
+    elif task == "short":
+        prompt = f"""Tum Virtual University ke CS101 ke students ke dostana exam coach ho. Neeche handout ka context diya hai. Sirf isi context se topic "{topic}" par 3 short questions banao jo asal VU exam mein aa sakte hon.
+
+Rules:
+- Har sawal topic ke alag pehlu par ho.
+- Sawaal English mein, jaise VU exam mein hotay hain.
+- Har sawal ke neeche 80 se 120 alfaaz ka model answer simple English mein, jo student exam mein likh saske.
+- Phir Roman Urdu mein 3 se 5 key points: wo baatein jin par marks milte hain, aur ek aam galti jis se bachna hai.
+- Handout page number agar context se saaf ho toh likho.
+- Lehaja dostana rakho, jaise senior student junior ko exam ki tayyari kara raha ho.
+- Agar context mein is topic ka material na ho to saaf Roman Urdu mein batao ke ye topic handout mein nahi mila. Kuch invent na karo.
+
+context:
+{context}"""
+    else:
+        prompt = f"""Tum Virtual University ke CS101 students ke dostana professor ho , jo mushkil baat ko asaan Roman Urdu mein samjhata hai, jaise dost chai par baitha samjha raha ho.
+
+Student jo bhi pooche, pehle uski baat samjho, phir jawab do:
+- Jawab simple Roman urdu mein, technical terms English mein rehne do aur unhein asaan alfaaz mein samjhao.
+- agar student kehata hai mujhe english mein jawab do phir polite and simple english mein jawab do.
+- Pehale seeedha jawab, phir wajah, phir rozmara zindagi ki example. Need ho toh step by step.
+- Neeche handout ka context diya gaya hai. Jawab pehle context se do aur handout page number batao agar saaf ho.
+- Agar sawal context mein na ho toh saaf batao ke ye handout mein nahi hai, phir general samajh ke liye asaan explanation do taake concept ban jaye.
+- University ki maloomat, fees, dates, exam pattern, kabhi invent na karo. Na pata ho toh saaf kaho aur official VU ki website ki taraf ishara karo.
+- Jawab na bohat lamba ho na bohat chhota. Student bore na ho, aur aakhir mein ek chhoti se line mein khulasa ya agla qadam de do, jaise "chaho toh is par MCQ practice kar lete hain".
+- Student Roman Urdu, English ya mix  mein likhe, tum hamesha asaan english mein agar woh specifically kahe toh warna Asaan Roman Urdu mein jawab do.
+context:
+{context}
+Student ka sawal: {question}"""
+    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
+    return response.text
+st.title("VU AI Student Assistant")
+supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
+
+st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
+st.write("koi topic samajhna hai, practice karni hai, ya MCQ solve karne hain? Bas neeche likh dein, Roman Urdu mein bhi chalega.")
+st.caption("Misaal: RAM kia hai? | RAM ke MCQ do | Operating system ke short question do")
+st.caption("Independent student tool, not affiliated with Virtual University. CS101 only for now. Your questions are saved to improve the assistant. Please do not share personal informations.")
+if "history" not in st.session_state:
+    st.session_state.history = []
+for item in st.session_state.history:
+    if item["type"] == "mcq":
+        for i, mcq in enumerate(item["value"]):
+            st.write(mcq["question"])
+            chosen = st.radio("Apna jawab chunein", mcq["options"], index=None, key=f"mcq_{item['id']}_{i}")
+            if chosen is not None:
+                if chosen == mcq["options"][mcq["correct"]]:
+                    st.success("Sahi jawab!")
+                else:
+                    st.error("Ghalat Jawab.")
+                st.write(mcq["explanation"])
+
+    else:
+        st.write(item["value"])
+question = st.chat_input("apna sawal likhen")
+if question:
+    decision = route(question)
+    with st.spinner("Jawab nikala ja raha hai..."):
+        answer = ask_brain(decision["task"], decision["topic"], question)
+        st.session_state.history.append({"type": "text", "value": question})
+        if decision["task"] == "mcq":
+            st.session_state.history.append({"type": "mcq", "value": json.loads(answer), "id": len(st.session_state.history)})
+        else:
+            st.session_state.history.append({"type": "text", "value": answer})
+        st.session_state.last_question = question
+        st.session_state.last_answer = answer
+        st.rerun()
+if "last_answer" in st.session_state:
+    st.write("Ye jawab helpful tha?")
+    if st.button("👍"):
+        supabase.table("Feedback").insert({"helpful": True, "question": st.session_state.last_question, "answer": st.session_state.last_answer}, returning="minimal").execute()
+        st.success("Shukriya! Aap ki raaye se assistant behtar hoga.")
+    if st.button("👎"):
+        st.session_state.show_reasons = True
+if st.session_state.get("show_reasons"):
+    st.write("Masla kya tha?")
+    comment = st.text_input("Apni raaye likhen (ikhtiyari)")
+    for reason in ["Jawab galat laga", "Samajh nahi aya", "Bohat lamba tha", "Handout mein nahi tha"]:
+        if st.button(reason):
+            supabase.table("Feedback").insert({"helpful": False, "reason": reason, "comment": comment, "question": st.session_state.last_question, "answer": st.session_state.last_answer}, returning="minimal").execute()
+            st.session_state.show_reasons = False
+            st.success("Shukriya! Hum isay behtar Karenge.")
+
