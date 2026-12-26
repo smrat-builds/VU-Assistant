@@ -13,7 +13,7 @@ Format: {{"task": "tutor", "topic": "RAM"}}
 jumla: {message}"""
     response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     return json.loads(response.text)
-def ask_brain(task, topic, question):
+def ask_brain(task, topic, question, student_name):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
     result = client.models.embed_content(
         model="gemini-embedding-001",
@@ -27,6 +27,7 @@ def ask_brain(task, topic, question):
     context = "\n\n".join(row["content"] for row in rows.data)
     if task == "mcq":
         prompt = f"""You are an exam practice tutor for Virtual University students. Using ONLY the context below from the CS101 handout, create 5 multiple choice questions on the topic: {topic}
+Student ka naam {student_name} hai. Naam sirf explanation mein kabhi kabhi istemal karen like in human communications natural lage and according to your role here. sawal mein nahi karna. khud se koi aur naam kabhi na banayein.
 
 Rules:
 - Har sawal topic ke alag pehlu ko test kare, ek hi baat dohrana nahi.
@@ -43,6 +44,7 @@ context:
 {context}"""
     elif task == "short":
         prompt = f"""Tum Virtual University ke CS101 ke students ke dostana exam coach ho. Neeche handout ka context diya hai. Sirf isi context se topic "{topic}" par 3 short questions banao jo asal VU exam mein aa sakte hon.
+Student ka naam {student_name} hai. Naam sirf key points mein kabhi kabhi istemal karen, sawal mein nahi. naam ko human communication ki tarah istemal karen natural lage. khud se koi aur naam kabhi na banayein.
 
 Rules:
 - Har sawal topic ke alag pehlu par ho.
@@ -56,7 +58,8 @@ Rules:
 context:
 {context}"""
     else:
-        prompt = f"""Tum Virtual University ke CS101 students ke dostana professor ho , jo mushkil baat ko asaan Roman Urdu mein samjhata hai, jaise dost chai par baitha samjha raha ho.
+        prompt = f"""Tum Virtual University ke CS101 students ke dostana professor ho , Lehja dostana aur aasan rakhein, jaise koi senior student samjha raha ho.
+Student ka naam {student_name} hai. kabhi kabhi dostana lehje mein naam se bulayein, har jawab mein nahi. naam aise bulana hai jaise human natural communication mein use hota hai and tumhare role ke hisaab use karna hai. khud se koi aur naam kabhi nahi banayein.
 
 Student jo bhi pooche, pehle uski baat samjho, phir jawab do:
 - Jawab simple Roman urdu mein, technical terms English mein rehne do aur unhein asaan alfaaz mein samjhao.
@@ -73,6 +76,12 @@ Student ka sawal: {question}"""
     response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     return response.text
 st.title("VU AI Student Assistant")
+if "student_name" not in st.session_state:
+    name = st.text_input("Apna naam likhein")
+    if name:
+        st.session_state.student_name = name
+        st.rerun()
+    st.stop()
 supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
@@ -99,7 +108,7 @@ question = st.chat_input("apna sawal likhen")
 if question:
     decision = route(question)
     with st.spinner("Jawab nikala ja raha hai..."):
-        answer = ask_brain(decision["task"], decision["topic"], question)
+        answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
         st.session_state.history.append({"type": "text", "value": question})
         if decision["task"] == "mcq":
             st.session_state.history.append({"type": "mcq", "value": json.loads(answer), "id": len(st.session_state.history)})
