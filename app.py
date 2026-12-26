@@ -4,15 +4,12 @@ from supabase import create_client
 from google import genai
 import requests
 def route(message):
-    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
-    prompt = F"""Student ka jumla parho aur sirf JSON wapas karo.
-Kaam in teen mein se ek ho: tutor, mcq, short.
-tutor matlab sawal ka jawab chahiye. mcq matlab MCQ practice chahiye. short matlab short question practice chahiye.
-Topic English mein likho.
-Format: {{"task": "tutor", "topic": "RAM"}}
-jumla: {message}"""
-    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-    return json.loads(response.text)
+    text = message.lower()
+    if "mcq" in text:
+        return {"task": "mcq", "topic": message}
+    if "short" in text:
+        return {"task": "short", "topic": message}
+    return {"task": "tutor", "topic": message}
 def ask_brain(task, topic, question, student_name):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
     result = client.models.embed_content(
