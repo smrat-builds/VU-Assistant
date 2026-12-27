@@ -103,19 +103,55 @@ if "history" not in st.session_state:
 for item in st.session_state.history:
     with st.chat_message(item.get("role", "assistant")):
         if item["type"] == "mcq":
-            for i, mcq in enumerate(item["value"]):                                             
+            for i, mcq in enumerate(item["value"]):
+                st.markdown(f"**Question {i + 1}**")
                 st.write(mcq["question"])
-                chosen = st.radio("Apna jawab chunein", mcq["options"], index=None, key=f"mcq_{item['id']}_{i}")
+                labels = ["A", "B", "C", "D"]
+                options = [f"{labels[j]}. {option}" for j, option in enumerate(mcq["options"])]
+                chosen = st.radio("Select Your Option", options, index=None, key=f"mcq_{item['id']}_{i}", label_visibility="collapsed")
                 if chosen is not None:
-                    if chosen == mcq["options"][mcq["correct"]]:
-                        st.success("Sahi jawab!")
+                    if chosen == options[mcq["correct"]]:
+                        st.success("Correct Answer")
                     else:
-                        st.error("Ghalat Jawab.")
+                        st.error("Incorrect Answer")
+                        st.write("Your answer: " + chosen)
+                        st.write("Correct answer: " + options[mcq["correct"]]) 
                     st.write(mcq["explanation"])
+                st.divider() 
+            answered = 0
+            correct_count = 0
+            for i, mcq in enumerate(item["value"]):
+                chosen = st.session_state.get(f"mcq_{item['id']}_{i}")
+                if chosen is not None:
+                    answered += 1
+                    if chosen == ["A", "B", "C", "D"][mcq["correct"]] + ". " + mcq["options"][mcq["correct"]]:
+                        correct_count += 1
+            if answered == len(item["value"]):
+                st.markdown(f"### Your Result: {correct_count}/{len(item['value'])}")
+                st.write(f"Percentage: {correct_count * 100 // len(item['value'])}%")
+                if correct_count == len(item["value"]):
+                    st.success("Weldone! Sab sahi. Concept clear hogaya, Keep Practicing.")
+                else:
+                    st.caption("Ghalat walon ki explanation dobara parhein, Phir revision button se dobara practice karein.")
+
+                                           
+                
 
         else:
             st.write(item["value"])
+topics = []
+for item in st.session_state.get("history", []):
+    if item.get("role") == "user":
+        topics.append(item["value"])
+topics = topics[-3:]
+if st.button("Mere topics ki revision"):
+    if topics:
+        st.session_state.pending_question = "In topics se MCQ do: " + ", ".join(topics)
+    else:
+        st.caption("Pehle koi topic poochein, phir revision milegi.")
 question = st.chat_input("apna sawal likhen")
+if not question and "pending_question" in st.session_state:
+    question = st.session_state.pop("pending_question")
 if question:
     rows = supabase.table("students").select("question_count").eq("name", st.session_state.student_name).execute().data
     if rows:
