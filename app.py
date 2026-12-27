@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import json
 from supabase import create_client
 from google import genai
@@ -9,6 +10,9 @@ def route(message):
         return {"task": "mcq", "topic": message}
     if "short" in text:
         return {"task": "short", "topic": message}
+    if "plan" in text or "important" in text or "revision" in text:
+        return {"task": "plan", "topic": message}
+        return {"task": "tutor", "topic": message}
     return {"task": "tutor", "topic": message}
 def ask_brain(task, topic, question, student_name):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
@@ -54,6 +58,12 @@ Rules:
 
 context:
 {context}"""
+    elif task == "plan":
+        prompt = f"""Tum Virtual University ke CS101 students ke dostana coach ho. Student ka naam {student_name} hai, naam kabhi kabhi natural tareeqay se istemal karo, khud se koi aur naam na banao.
+Student ki request: {topic}
+Agar student ne roz ke ghante na bataye hon to roz zyada se zyada 3 se 4 ghante ka plan do, darmiyan mein break ke saath. 8-9 ghante ka plan mat do.
+CS101 ke baray topics ye hain: Binary number system aur data representation, CPU aur fetch-decode-execute cycle, Memory aur storage (RAM, ROM, cache), Operating system, Computer software, Networks, internet aur protocols, Abbreviations aur full forms, Database basics, Computer security basics.
+Student ke bataye hue waqt ke hisaab se asal plan do: time blocks mein, jaisy Day 1 / Day 2 ya 0-10 minute. Har block mein topic ka naam aur ye batao ke student wahan kya kare: concept samjhe, MCQ practice kare, ya short question likhe. Topics sirf upar wali list se lo, Random topics na uthao. Past paper ya exam pattern ka dawa mat karo, ye mat kaho ke topics lazmi aayenge. Jawab easy Roman urdu mein do, saaf headings ke saath. Aakhir mein poochho ke pehle topic se abhi shuru karein, aur batao ke woh topic likh kar bhej de ya us ke MCQ maang le."""
     else:
         prompt = f"""Tum Virtual University ke CS101 students ke dostana professor ho , Lehja dostana aur aasan rakhein, jaise koi senior student samjha raha ho.
 Student ka naam {student_name} hai. kabhi kabhi dostana lehje mein naam se bulayein, har jawab mein nahi. naam aise bulana hai jaise human natural communication mein use hota hai and tumhare role ke hisaab use karna hai. khud se koi aur naam kabhi nahi banayein.
@@ -68,6 +78,7 @@ Student jo bhi pooche, pehle uski baat samjho, phir jawab do:
 - Jawab na bohat lamba ho na bohat chhota. Student bore na ho, aur aakhir mein ek chhoti se line mein khulasa ya agla qadam de do, jaise "chaho toh is par MCQ practice kar lete hain".
 - Student Roman Urdu, English ya mix  mein likhe, tum hamesha asaan english mein agar woh specifically kahe toh warna Asaan Roman Urdu mein jawab do.
 Jawab mukhtasar rakho: pehle seedha jawab, phir wajah, phir ek misaal. Lamba lecture nahi.
+Agar sawal kisi concept ya tareeqay ka hai toh jawab mein lazmi ye 3 cheezein hon: pehle asaan rules ya steps, phir ek solved example step by step, aakhir mein ek chhota practice sawal jo student khud hal kare. Agar student GDB ya assignment ka tayyar jawab maange toh outline aur key points do, aur saaf kaho ke jawab apne words mein likhe, haalanke poori koshish karo ke student assignment ko ache se karen aise ussay guide karo jaise ke woh unique kaise hosakti hai and AI checker ke liye achi tips do and pliagirsm ke liye bhi ache se guide karo. overall student ka masla hal karna hai yahan and tayyar jawab copy karne ke liye mat do.
 context:
 {context}
 Student ka sawal: {question}"""
@@ -95,9 +106,38 @@ if "visit_recorded" not in st.session_state:
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
 if st.session_state.returning:
    st.caption("Welcome back Dear")
-st.write("koi topic samajhna hai, practice karni hai, ya MCQ solve karne hain? Bas neeche likh dein, Roman Urdu mein bhi chalega.")
-st.caption("Misaal: RAM kia hai? | RAM ke MCQ do | Operating system ke short question do")
-st.caption("Independent student tool, Testing phase: CS101 only. answers from the handout. Your questions help us make it better for you. Please do not share personal information.")
+col1, col2, col3 = st.columns(3)
+if col1.button("Understand a Topic"):
+    st.session_state.pending_question = "RAM kia hai, asaan Roman Urdu mein samjhao"
+if col2.button("MCQ practice"):
+    st.session_state.pending_question = "RAM ke MCQ"
+if col3.button("Exam plan"):
+    st.session_state.pending_question = "Final ke liye important topics ka 2 din ka plan do"
+st.caption("Independent student tool, testing phase, CS101 only. Your questions help us make it better for you.")
+topics = []
+for item in st.session_state.get("history", []):
+    if item.get("role") == "user":
+        topics.append(item["value"])
+for item in st.session_state.get("history", []):
+    if item.get("type") == "mcq":
+        for i, mcq in enumerate(item["value"]):
+            chosen = st.session_state.get(f"mcq_{item['id']}_{i}")
+            if chosen is not None and chosen != ["A", "B", "C", "D"][mcq["correct"]] + ". " + mcq["options"][mcq["correct"]]:
+                topics.append(mcq["question"])
+topics = topics[-3:]
+col1, col2 = st.columns(2)
+if col1.button("Revise my topics"):
+    if topics:
+        st.session_state.pending_question = "In topics se MCQ do: " + ", ".join(topics)
+    else:
+        st.caption("Pehle koi topic poochein, phir revision milegi.")
+if col2.button("New chat"):
+    st.session_state.history = []
+    st.session_state.pop("last_answer", None)
+    st.session_state.pop("last_question", None)
+    st.session_state.show_reasons = False
+    st.rerun()
+
 if "history" not in st.session_state:
     st.session_state.history = []
 for item in st.session_state.history:
@@ -139,16 +179,6 @@ for item in st.session_state.history:
 
         else:
             st.write(item["value"])
-topics = []
-for item in st.session_state.get("history", []):
-    if item.get("role") == "user":
-        topics.append(item["value"])
-topics = topics[-3:]
-if st.button("Mere topics ki revision"):
-    if topics:
-        st.session_state.pending_question = "In topics se MCQ do: " + ", ".join(topics)
-    else:
-        st.caption("Pehle koi topic poochein, phir revision milegi.")
 question = st.chat_input("apna sawal likhen")
 if not question and "pending_question" in st.session_state:
     question = st.session_state.pop("pending_question")
@@ -174,18 +204,23 @@ if question:
     st.session_state.last_answer = answer
     st.rerun()
 if "last_answer" in st.session_state:
-    st.write("Ye jawab helpful tha?")
-    if st.button("👍"):
+    st.caption("Was this answer helpful?")
+    col1, col2 = st.columns(2)
+    if col1.button("👍"):
         supabase.table("Feedback").insert({"helpful": True, "question": st.session_state.last_question, "answer": st.session_state.last_answer}, returning="minimal").execute()
-        st.success("Shukriya! Aap ki raaye se assistant behtar hoga.")
-    if st.button("👎"):
+        st.toast("Thank You! Feedback mil gaya.")
+    if col2.button("👎"):
         st.session_state.show_reasons = True
 if st.session_state.get("show_reasons"):
-    st.write("Masla kya tha?")
-    comment = st.text_input("Apni raaye likhen (ikhtiyari)")
-    for reason in ["Jawab galat laga", "Samajh nahi aya", "Bohat lamba tha", "Handout mein nahi tha"]:
-        if st.button(reason):
+    st.caption("What was wrong?")
+    comment = st.text_input("Your comment (optional)")
+    reasons = ["Wrong answer", "Did not understand", "Too long", "Not in handout"]
+    col1, col2 = st.columns(2)
+    for index, reason in enumerate(reasons):
+        column = col1 if index % 2 == 0 else col2
+        if column.button(reason):
             supabase.table("Feedback").insert({"helpful": False, "reason": reason, "comment": comment, "question": st.session_state.last_question, "answer": st.session_state.last_answer}, returning="minimal").execute()
             st.session_state.show_reasons = False
-            st.success("Shukriya! Hum isay behtar Karenge.")
-
+            st.toast("Thanks! Feedback mil gaya.")
+            st.rerun()
+components.html("<scripts>setTimeout(function(){var m=window.parent.document.querySelector('[data-testid=\"stMain\"]'); if(m){m.scrollTop=m.scrollHeight;}}, 300);</script>", height=0)
