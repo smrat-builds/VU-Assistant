@@ -4,8 +4,20 @@ import json
 from supabase import create_client
 from google import genai
 import requests
+def understand(message):
+    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    prompt = "Read the student message and decide what they want."
+    prompt += "Reply with only one word: tutor, mcq, short, or plan."
+    prompt += "Message: " + message
+    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
+    word = response.text.strip().lower()
+    return word
 def route(message):
+
     text = message.lower()
+    task = understand(message)
+    if task in ["tutor", "mcq", "short", "plan"]:
+        return {"task": task, "topic": message}
     if "mcq" in text:
         return {"task": "mcq", "topic": message}
     if "short" in text:
