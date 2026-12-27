@@ -109,7 +109,7 @@ if st.session_state.returning:
 with st.container(horizontal=True):
     if st.button("Understand a Topic"):
         st.session_state.pending_question = "RAM kia hai, asaan Roman Urdu mein samjhao"
-    if st.button("MCQ practice"):
+    if st.button("MCQs"):
         st.session_state.pending_question = "Ram ke MCQ do"
     if st.button("Exam plan"):
         st.session_state.pending_question = "Final ke liye important topics ka 2 din ka plan do"
