@@ -82,10 +82,22 @@ if "student_name" not in st.session_state:
     st.stop()
 supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 
+if "visit_recorded" not in st.session_state:
+    st.session_state.visit_recorded = True
+    rows = supabase.table("students").select("*").eq("name", st.session_state.student_name).execute().data
+    if rows:
+        supabase.table("students").update({"visits": rows[0]["visits"] + 1}).eq("name", st.session_state.student_name).execute()
+        st.session_state.returning = True
+    else:
+        supabase.table("students").insert({"name": st.session_state.student_name}, returning="minimal").execute()
+        st.session_state.returning = False
+
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
+if st.session_state.returning:
+   st.caption("Welcome back Dear")
 st.write("koi topic samajhna hai, practice karni hai, ya MCQ solve karne hain? Bas neeche likh dein, Roman Urdu mein bhi chalega.")
 st.caption("Misaal: RAM kia hai? | RAM ke MCQ do | Operating system ke short question do")
-st.caption("Independent student tool, not affiliated with Virtual University. Testing phase: CS101 only, answers from the handout. Your questions are saved to improve the assistant. Please do not share personal information.")
+st.caption("Independent student tool, Testing phase: CS101 only. answers from the handout. Your questions help us make it better for you. Please do not share personal information.")
 if "history" not in st.session_state:
     st.session_state.history = []
 for item in st.session_state.history:
@@ -105,22 +117,26 @@ for item in st.session_state.history:
             st.write(item["value"])
 question = st.chat_input("apna sawal likhen")
 if question:
-        try:
-            decision = route(question)
-            with st.spinner("Jawab nikala ja raha hai..."):
-                answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
-        except Exception as e:
+    rows = supabase.table("students").select("question_count").eq("name", st.session_state.student_name).execute().data
+    if rows:
+        supabase.table("students").update({"question_count": rows[0]["question_count"] +1}).eq("name", st.session_state.student_name).execute()
+    supabase.table("questions").insert({"student_name": st.session_state.student_name, "question": question}, returning="minimal").execute()
+    try:
+        decision = route(question)
+        with st.spinner("Jawab nikala ja raha hai..."):
+            answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
+    except Exception as e:
             
             answer = "Sorry, abhi jawab nahi aa araha. Thodi dair baad dobara try karen."
             decision = {"task": "tutor", "topic": ""}
-        st.session_state.history.append({"type": "text", "role": "user", "value": question})
-        if decision["task"] == "mcq":
+    st.session_state.history.append({"type": "text", "role": "user", "value": question})
+    if decision["task"] == "mcq":
             st.session_state.history.append({"type": "mcq", "role": "assistant", "value": json.loads(answer), "id": len(st.session_state.history)})
-        else:
-            st.session_state.history.append({"type": "text", "role": "assistant", "value": answer})
-        st.session_state.last_question = question
-        st.session_state.last_answer = answer
-        st.rerun()
+    else:
+        st.session_state.history.append({"type": "text", "role": "assistant", "value": answer})
+    st.session_state.last_question = question
+    st.session_state.last_answer = answer
+    st.rerun()
 if "last_answer" in st.session_state:
     st.write("Ye jawab helpful tha?")
     if st.button("👍"):
