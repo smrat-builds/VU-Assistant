@@ -106,13 +106,13 @@ if "visit_recorded" not in st.session_state:
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
 if st.session_state.returning:
    st.caption("Welcome back Dear")
-col1, col2, col3 = st.columns(3)
-if col1.button("Understand a Topic"):
-    st.session_state.pending_question = "RAM kia hai, asaan Roman Urdu mein samjhao"
-if col2.button("MCQ practice"):
-    st.session_state.pending_question = "RAM ke MCQ"
-if col3.button("Exam plan"):
-    st.session_state.pending_question = "Final ke liye important topics ka 2 din ka plan do"
+with st.container(horizontal=True):
+    if st.button("Understand a Topic"):
+        st.session_state.pending_question = "RAM kia hai, asaan Roman Urdu mein samjhao"
+    if st.button("MCQ practice"):
+        st.session_state.pending_question = "Ram ke MCQ do"
+    if st.button("Exam plan"):
+        st.session_state.pending_question = "Final ke liye important topics ka 2 din ka plan do"
 st.caption("Independent student tool, testing phase, CS101 only. Your questions help us make it better for you.")
 topics = []
 for item in st.session_state.get("history", []):
