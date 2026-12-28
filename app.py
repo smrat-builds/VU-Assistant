@@ -7,17 +7,20 @@ import requests
 def understand(message):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
     prompt = "Read the student message and decide what they want."
-    prompt += "Reply with only one word: tutor, mcq, short, or plan."
+    prompt += "Reply with task, count and mode, like mcq 10 one. Task is tutor, mcq, short, or plan. Count is the total number questions they asked, in any language, or 5 if not said. One by one is not the count. Mode is one only if they asked one by one, otherwise all."
     prompt += "Message: " + message
     response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-    word = response.text.strip().lower()
-    return word
+    parts = response.text.strip().lower().split()
+    task = parts[0] if parts else "tutor"
+    count = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 5
+    mode = parts[2] if len(parts) > 2 and parts[2] == "one" else "all"
+    return task, count, mode
 def route(message):
 
     text = message.lower()
-    task = understand(message)
+    task, count, mode = understand(message)
     if task in ["tutor", "mcq", "short", "plan"]:
-        return {"task": task, "topic": message}
+        return {"task": task, "topic": message, "count": count, "mode": mode}       
     if "mcq" in text:
         return {"task": "mcq", "topic": message}
     if "short" in text:
@@ -26,7 +29,7 @@ def route(message):
         return {"task": "plan", "topic": message}
         return {"task": "tutor", "topic": message}
     return {"task": "tutor", "topic": message}
-def ask_brain(task, topic, question, student_name):
+def ask_brain(task, topic, question, student_name, count=5):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
     result = client.models.embed_content(
         model="gemini-embedding-001",
@@ -39,7 +42,7 @@ def ask_brain(task, topic, question, student_name):
     rows = supabase.rpc("match_chunks", {"query_embedding": numbers, "match_count": 8}).execute()
     context = "\n\n".join(row["content"] for row in rows.data)
     if task == "mcq":
-        prompt = f"""You are an exam practice tutor for Virtual University students. Using ONLY the context below from the CS101 handout, create 5 multiple choice questions on the topic: {topic}
+        prompt = f"""You are an exam practice tutor for Virtual University students. Using ONLY the context below from the CS101 handout, create {count} multiple choice questions on the topic: {topic} Create exactly {count} questions in the JSON list, all at once, ignore any one-by-one instruction in the topic; the screen will show them one by one.
 Student ka naam {student_name} hai. Naam sirf explanation mein kabhi kabhi istemal karen like in human communications natural lage and according to your role here. sawal mein nahi karna. khud se koi aur naam kabhi na banayein.
 
 Rules:
@@ -156,6 +159,8 @@ for item in st.session_state.history:
     with st.chat_message(item.get("role", "assistant")):
         if item["type"] == "mcq":
             for i, mcq in enumerate(item["value"]):
+                if item.get("mode") == "one" and i > 0 and st.session_state.get(f"mcq_{item['id']}_{i-1}") is None:
+                    break
                 st.markdown(f"**Question {i + 1}**")
                 st.write(mcq["question"])
                 labels = ["A", "B", "C", "D"]
@@ -202,14 +207,14 @@ if question:
     try:
         decision = route(question)
         with st.spinner("Jawab nikala ja raha hai..."):
-            answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name)
+            answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name, decision.get("count", 5))
     except Exception as e:
             
             answer = "Sorry, abhi jawab nahi aa araha. Thodi dair baad dobara try karen."
             decision = {"task": "tutor", "topic": ""}
     st.session_state.history.append({"type": "text", "role": "user", "value": question})
     if decision["task"] == "mcq":
-            st.session_state.history.append({"type": "mcq", "role": "assistant", "value": json.loads(answer), "id": len(st.session_state.history)})
+            st.session_state.history.append({"type": "mcq", "role": "assistant", "value": json.loads(answer), "id": len(st.session_state.history), "mode": decision.get("mode", "all")})
     else:
         st.session_state.history.append({"type": "text", "role": "assistant", "value": answer})
     st.session_state.last_question = question
