@@ -1,16 +1,29 @@
 import streamlit as st
 import streamlit.components.v1 as components
 import json
+import os
+from litellm import completion
 from supabase import create_client
 from google import genai
 import requests
+def generate(prompt):
+    os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
+    os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
+    models = ["gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b"]
+    last_error = None
+    for model in models:
+        try:
+            response = completion(model=model, messages=[{"role": "user", "content": prompt}])
+            return response.choices[0].message.content
+        except Exception as e:
+            last_error = e
+    raise last_error
 def understand(message):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
     prompt = "Read the student message and decide what they want."
     prompt += "Reply with task, count and mode, like mcq 10 one. Task is tutor, mcq, short, or plan. Count is the total number questions they asked, in any language, or 5 if not said. One by one is not the count. Mode is one only if they asked one by one, otherwise all."
     prompt += "Message: " + message
-    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-    parts = response.text.strip().lower().split()
+    parts = generate(prompt).strip().lower().split()
     task = parts[0] if parts else "tutor"
     count = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 5
     mode = parts[2] if len(parts) > 2 and parts[2] == "one" else "all"
@@ -97,8 +110,7 @@ Agar sawal kisi concept ya tareeqay ka hai toh jawab mein lazmi ye 3 cheezein ho
 context:
 {context}
 Student ka sawal: {question}"""
-    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-    return response.text
+    return generate(prompt)
 st.title("VU AI Student Assistant")
 if "student_name" not in st.session_state:
     name = st.text_input("Apna naam likhein")
