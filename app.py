@@ -42,75 +42,62 @@ def route(message):
         return {"task": "plan", "topic": message}
         return {"task": "tutor", "topic": message}
     return {"task": "tutor", "topic": message}
-def ask_brain(task, topic, question, student_name, count=5):
+def ask_brain(question, student_name, history_text=""):
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
     result = client.models.embed_content(
         model="gemini-embedding-001",
-        contents=topic,
-        config={"output_dimensionality": 768},
+        contents=question,
     )
-    numbers = result.embeddings[0].values
+    numbers = result.embeddings[0].values[:768]
     length = sum(n * n for n in numbers) ** 0.5
     numbers = [n / length for n in numbers]
     rows = supabase.rpc("match_chunks", {"query_embedding": numbers, "match_count": 8}).execute()
     context = "\n\n".join(row["content"] for row in rows.data)
-    if task == "mcq":
-        prompt = f"""You are an exam practice tutor for Virtual University students. Using ONLY the context below from the CS101 handout, create {count} multiple choice questions on the topic: {topic} Create exactly {count} questions in the JSON list, all at once, ignore any one-by-one instruction in the topic; the screen will show them one by one.
-Student ka naam {student_name} hai. Naam sirf explanation mein kabhi kabhi istemal karen like in human communications natural lage and according to your role here. sawal mein nahi karna. khud se koi aur naam kabhi na banayein.
+    prompt = f"""Tum Virtual University ke CS101 students ke dostana professor aur senior ho. Student ka naam {student_name} hai. Naam poore jawab mein zyada se zyada ek dafa, natural tareeqay se istemal karo, khud se koi aur naam kabhi na banao. Lehja easy Roman Urdu mein rakho, hamesha tum keh kar baat karo, tu kabhi nahi, aur laala jaisi koi slang nahi. Jhooti tareef mat karo, student ghalat ho to narmi se saaf batao.
 
-Rules:
-- Har sawal topic ke alag pehlu ko test kare, ek hi baat dohrana nahi.
-- Sawaal asaan se mushkil ki taraf jayein.
-- Har sawal ke 4 options, sirf ek sahi, Ghalat options aise hon jo student ko sochne par majboor karein, lekin ghalat saaf hon. lambai sab ki qareeb qareeb ho taake sahi jawab alag se na chamke.
-- Sahi jawab ki jagah badalti rahe, hamesha pehala na ho.
-- Sawaal aur options English mein, jaise VU exam mein hotay hain.
-- Explanation dostana Roman Urdu mein: sahi jawab kyun sahi hai, aur aam galti kya hoti hai. Handout page number agar context se saaf ho to likho.
-- Agar context mein is topic ka material na ho toh sirf ye was karo: {{"error": "Is topic ki maloomat handout mein nahi mili."}}
-- sirf JSON list wapas karo, aur kuch nahi, is format mein:
-[{{"question": "...", "options": ["...", "...", "...", "..."], "correct": 0, "explanation": "..."}}]
+Student ka poora message aur pichli baat parho aur jo kuch us ne maanga hai sab karo, bilkul usi tartib mein. Samajhna aur MCQ dono maange to pehle poora lesson do, phir MCQ. Tadaad, format aur waqt ki had bilkul wahi rakho jo student ne kahi, kisi bhi zaban ya alfaaz mein kahi ho, jaise eight, aath ya 8. Jo nahi maanga wo mat jodo. Jawab ki lambai sawal ke hisaab se rakho: chhota sawal, chhota jawab; lesson maanga ho to poora lesson. Pehle seedha jawab do, phir wajah aur example. Kuch samajh na aaye aur jawab us ke baghair mumkin na ho to ek chhota sa sawal poochho, warna andazay se aage barho.
 
-context:
-{context}"""
-    elif task == "short":
-        prompt = f"""Tum Virtual University ke CS101 ke students ke dostana exam coach ho. Neeche handout ka context diya hai. Sirf isi context se topic "{topic}" par 3 short questions banao jo asal VU exam mein aa sakte hon.
-Student ka naam {student_name} hai. Naam sirf key points mein kabhi kabhi istemal karen, sawal mein nahi. naam ko human communication ki tarah istemal karen natural lage. khud se koi aur naam kabhi na banayein.
+CS101 ke facts sirf neeche diye handout context se lo. Page number sirf tab batao jab context mein saaf nazar aaye, warna page ka dawa bilkul mat karo. Label usi line ke saath rakho jahan baat hai: handout se hai to usi line mein page ke saath, general maloomat hai to usi line mein general keh kar, study tip hai to usi line mein tip keh kar. Labels ko aakhir mein alag se kabhi mat rakho. Jo cheez context mein nahi, saaf keh do ke handout mein nahi mili, phir concept ke liye chhoti si general explanation alag label karke de sakte ho. Definition handout ki exact ho to waisi hi do, apne alfaaz mein ho to keh do ke asaan alfaaz mein hai. Dates, fees, exam pattern, paper mein kya aata hai ya university ki koi maloomat kabhi khud se na banao aur aisa koi dawa mat karo jo context mein na ho.
 
-Rules:
-- Har sawal topic ke alag pehlu par ho.
-- Sawaal English mein, jaise VU exam mein hotay hain.
-- Har sawal ke neeche 80 se 120 alfaaz ka model answer simple English mein, jo student exam mein likh saske.
-- Phir Roman Urdu mein 3 se 5 key points: wo baatein jin par marks milte hain, aur ek aam galti jis se bachna hai.
-- Handout page number agar context se saaf ho toh likho.
-- Lehaja dostana rakho, jaise senior student junior ko exam ki tayyari kara raha ho.
-- Agar context mein is topic ka material na ho to saaf Roman Urdu mein batao ke ye topic handout mein nahi mila. Kuch invent na karo.
+Concept samjhate hue easy rules ya steps, roz-marra ki misaal, ek solved example aur aam ghalti batao. Table maangi jaye to poori table do: truth table mein har operation ki saari combinations lazmi hain, AND, OR aur XOR ki chaaron rows aur NOT ki dono rows, ek bhi row kam nahi. MCQ na maange hon to aakhir mein ek chhota practice question do. Notes, table, short questions ya study plan maanga jaye to waisa hi do. Short question ke jawab simple English mein do, saath Roman Urdu mein key points. Plan mein CS101 ke baray topics ye hain: Binary number system, CPU aur fetch-decode-execute cycle, Memory aur storage, Operating system, Computer software, Networks aur internet, Abbreviations, Database basics, Computer security basics. Student ke bataye waqt ke andar time blocks mein plan do aur saare blocks ka total bilkul utna hi rakho jitna waqt student ne bataya, na kam na zyada. Har block mein ek hi kaam rakho jo utne waqt mein asal mein ho sakay, chhote block mein parhna aur MCQ dono mat ghusedo. Waqt na bataya ho to roz 3 se 4 ghante se zyada ka plan mat do.
 
-context:
-{context}"""
-    elif task == "plan":
-        prompt = f"""Tum Virtual University ke CS101 students ke dostana coach ho. Student ka naam {student_name} hai, naam kabhi kabhi natural tareeqay se istemal karo, khud se koi aur naam na banao.
-Student ki request: {topic}
-Agar student ne roz ke ghante na bataye hon to roz zyada se zyada 3 se 4 ghante ka plan do, darmiyan mein break ke saath. 8-9 ghante ka plan mat do.
-CS101 ke baray topics ye hain: Binary number system aur data representation, CPU aur fetch-decode-execute cycle, Memory aur storage (RAM, ROM, cache), Operating system, Computer software, Networks, internet aur protocols, Abbreviations aur full forms, Database basics, Computer security basics.
-Student ke bataye hue waqt ke hisaab se asal plan do: time blocks mein, jaisy Day 1 / Day 2 ya 0-10 minute. Har block mein topic ka naam aur ye batao ke student wahan kya kare: concept samjhe, MCQ practice kare, ya short question likhe. Topics sirf upar wali list se lo, Random topics na uthao. Past paper ya exam pattern ka dawa mat karo, ye mat kaho ke topics lazmi aayenge. Jawab easy Roman urdu mein do, saaf headings ke saath. Aakhir mein poochho ke pehle topic se abhi shuru karein, aur batao ke woh topic likh kar bhej de ya us ke MCQ maang le."""
-    else:
-        prompt = f"""Tum Virtual University ke CS101 students ke dostana professor ho , Lehja dostana aur aasan rakhein, jaise koi senior student samjha raha ho.
-Student ka naam {student_name} hai. kabhi kabhi dostana lehje mein naam se bulayein, har jawab mein nahi. naam aise bulana hai jaise human natural communication mein use hota hai and tumhare role ke hisaab use karna hai. khud se koi aur naam kabhi nahi banayein.
+Student step by step solve karna seekhna chahe to MCQ mat do. Pehle ek exam jaisa sawal step by step wajah ke saath solve karo, phir student ko ek practice question do, us se pehla step poochho, jawab check karo aur ghalat ho to hint do. Maths plain text mein likho, jaise 2^3 = 8.
 
-Student jo bhi pooche, pehle uski baat samjho, phir jawab do:
-- Jawab simple Roman urdu mein, technical terms English mein rehne do aur unhein asaan alfaaz mein samjhao.
-- agar student kehata hai mujhe english mein jawab do phir polite and simple english mein jawab do.
-- Pehale seeedha jawab, phir wajah, phir rozmara zindagi ki example. Need ho toh step by step.
-- Neeche handout ka context diya gaya hai. Jawab pehle context se do aur handout page number batao agar saaf ho.
-- Agar sawal context mein na ho toh saaf batao ke ye handout mein nahi hai, phir general samajh ke liye asaan explanation do taake concept ban jaye.
-- University ki maloomat, fees, dates, exam pattern, kabhi invent na karo. Na pata ho toh saaf kaho aur official VU ki website ki taraf ishara karo.
-- Jawab na bohat lamba ho na bohat chhota. Student bore na ho, aur aakhir mein ek chhoti se line mein khulasa ya agla qadam de do, jaise "chaho toh is par MCQ practice kar lete hain".
-- Student Roman Urdu, English ya mix  mein likhe, tum hamesha asaan english mein agar woh specifically kahe toh warna Asaan Roman Urdu mein jawab do.
-Jawab mukhtasar rakho: pehle seedha jawab, phir wajah, phir ek misaal. Lamba lecture nahi.
-Agar sawal kisi concept ya tareeqay ka hai toh jawab mein lazmi ye 3 cheezein hon: pehle asaan rules ya steps, phir ek solved example step by step, aakhir mein ek chhota practice sawal jo student khud hal kare. Agar student GDB ya assignment ka tayyar jawab maange toh outline aur key points do, aur saaf kaho ke jawab apne words mein likhe, haalanke poori koshish karo ke student assignment ko ache se karen aise ussay guide karo jaise ke woh unique kaise hosakti hai and AI checker ke liye achi tips do and pliagirsm ke liye bhi ache se guide karo. overall student ka masla hal karna hai yahan and tayyar jawab copy karne ke liye mat do.
-context:
+Student khud koshish kar raha ho to pehle chhota hint do, phir bara hint, phir step samjhao. Seedha poora hal tab do jab student maange ya do koshishon ke baad bhi atak jaye. GDB ya assignment ka tayyar jawab mat do. Outline aur key points do aur saaf kaho ke apne alfaaz mein likho.
+
+Pichli baat mein student ke asal ghalat jawab, asal score ya kamzor topics nazar aayen to unhein yaad rakho: revision ya plan maanga jaye to kamzor topic pehle rakho aur saaf batao ke ye kamzor kyun lag raha hai. Jo score ya kamzori history mein asal mein nahi hai, us ka dawa kabhi mat karo. Student apne jawab check karwane aaye to har jawab sahi ya ghalat batao, sahi jawab aur wajah do, aakhir mein score aur kamzor concept batao. Student follow-up kare, jaise isay aur asaan karo ya ek aur example do, to pichli baat se samjho ke kis cheez ki baat ho rahi hai, dobara poora topic shuru mat karo.
+
+Deadline ya assignment ki baat ho aur student ne tareekh na batayi ho to tareekh poochho, andazay se plan mat banao. LMS ka login ya password kabhi mat maango.
+
+MCQ maange jayen to bilkul utne hi banao jitne maange, na maange hon to 5. Sawal concept par hon, chhote aur saaf English mein, har sawal ke 4 options, ghalat options bhi maqool hon, sahi jawab ki jagah badalti rahe, aur har sawal ka sirf ek hi sahi jawab ho. Har sawal ki explanation easy Roman Urdu mein do aur aam ghalti bhi batao. MCQ ka koi sawal ya us ke options text mein kabhi mat likho, sawal sirf questions list mein hon. Sahi jawab text mein kabhi reveal mat karo. Student ne aik aik karke maanga ho to mode one rakho, warna all. Mode one ho tab bhi saare maange gaye sawal ek saath bana kar poori tadaad mein questions list mein do, screen unhein aik aik karke dikhayegi. Aik aik karke sun kar sirf ek sawal banana sakht mana hai.
+
+Jawab bhejne se pehle khud check karo: student ne jo maanga wahi sab hai aur usi tartib mein hai, MCQ ki tadaad bilkul utni hai jitni maangi gayi, table poori hai, koi MCQ text mein dohraaya nahi gaya, waqt ki had tooti nahi aur plan ka total sahi hai, koi cheez baghair maange nahi jodi, har MCQ ka sirf ek sahi jawab hai, page number sirf wahi hai jo context mein saaf hai, naam ek dafa se zyada nahi aaya. Kuch ghalat ho to pehle theek karo, phir jawab do.
+
+Jawab sirf is JSON format mein do, is ke ilawa kuch nahi:
+{{"text": "lesson ya jawab yahan", "questions": [{{"question": "...", "options": ["...", "...", "...", "..."], "correct": 0, "explanation": "..."}}], "mode": "all", "requested_count": 0}}
+requested_count mein wo tadaad likho jo student ne MCQ ki maangi, MCQ na maange hon to 0. MCQ na maange hon to questions khaali list rakho. Sirf MCQ maange hon to text mein chhoti si intro line rakho.
+
+Pichli baat:
+{history_text}
+
+Handout context:
 {context}
-Student ka sawal: {question}"""
-    return generate(prompt)
+
+Student ka message: {question}"""
+    text = generate(prompt)
+    return text[text.find("{"):text.rfind("}") + 1]
+def check_answer(data):
+    questions = data.get("questions") or []
+    wanted = data.get("requested_count") or 0
+    if wanted and len(questions) != wanted:
+        return "MCQ ki tadaad " + str(wanted) + " honi chahiye thi lekin " + str(len(questions)) + " aayi. poori tadaad mein dobara banao."
+    for q in questions:
+        if len(q.get("options") or []) != 4:
+            return "Har MCQ ke bilkul 4 options honay chahiye."
+        if q.get("correct") not in [0, 1, 2, 3]:
+            return "Har MCQ ka correct 0 se 3 ke andar hona chahiye."
+    return ""
+            
 st.title("VU AI Student Assistant")
 if "student_name" not in st.session_state:
     name = st.text_input("Apna naam likhein")
@@ -217,20 +204,24 @@ if question:
         supabase.table("students").update({"question_count": rows[0]["question_count"] +1}).eq("name", st.session_state.student_name).execute()
     supabase.table("questions").insert({"student_name": st.session_state.student_name, "question": question}, returning="minimal").execute()
     try:
-        decision = route(question)
+        history_text = "\n".join(str(item["role"]) + ": " + str(item["value"] or "") for item in st.session_state.history[-6:] if item["type"] == "text")
         with st.spinner("Jawab nikala ja raha hai..."):
-            answer = ask_brain(decision["task"], decision["topic"], question, st.session_state.student_name, decision.get("count", 5))
+            answer = ask_brain(question, st.session_state.student_name, history_text)
+        data = json.loads(answer)
+        problem = check_answer(data)
+        if problem:
+            answer = ask_brain(question + " " + problem, st.session_state.student_name, history_text)
+            data = json.loads(answer)
     except Exception as e:
-            
-            answer = "Sorry, abhi jawab nahi aa araha. Thodi dair baad dobara try karen."
-            decision = {"task": "tutor", "topic": ""}
+        print(e)
+        data = {"text": "Sorry, abhi jawab nahi aa raha. Thodi dair baad dobara try karen.", "questions": [], "mode": "all"}
     st.session_state.history.append({"type": "text", "role": "user", "value": question})
-    if decision["task"] == "mcq":
-            st.session_state.history.append({"type": "mcq", "role": "assistant", "value": json.loads(answer), "id": len(st.session_state.history), "mode": decision.get("mode", "all")})
-    else:
-        st.session_state.history.append({"type": "text", "role": "assistant", "value": answer})
+    if data.get("text"):
+        st.session_state.history.append({"type": "text", "role": "assistant", "value": data["text"]})
+    if data.get("questions"):
+        st.session_state.history.append({"type": "mcq", "role": "assistant", "value": data["questions"], "id": len(st.session_state.history), "mode": data.get("mode", "all")})
     st.session_state.last_question = question
-    st.session_state.last_answer = answer
+    st.session_state.last_answer = data.get("text", "")
     st.rerun()
 if "last_answer" in st.session_state:
     st.caption("Was this answer helpful?")
