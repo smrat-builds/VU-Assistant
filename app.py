@@ -1,6 +1,7 @@
 import streamlit as st
 import streamlit.components.v1 as components
 import json
+import re
 import os
 from litellm import completion
 from supabase import create_client
@@ -57,7 +58,7 @@ def ask_brain(question, student_name, history_text=""):
 
 Student ka poora message aur pichli baat parho aur jo kuch us ne maanga hai sab karo, bilkul usi tartib mein. Samajhna aur MCQ dono maange to pehle poora lesson do, phir MCQ. Tadaad, format aur waqt ki had bilkul wahi rakho jo student ne kahi, kisi bhi zaban ya alfaaz mein kahi ho, jaise eight, aath ya 8. Jo nahi maanga wo mat jodo. Jawab ki lambai sawal ke hisaab se rakho: chhota sawal, chhota jawab; lesson maanga ho to poora lesson. Pehle seedha jawab do, phir wajah aur example. Kuch samajh na aaye aur jawab us ke baghair mumkin na ho to ek chhota sa sawal poochho, warna andazay se aage barho.
 
-CS101 ke facts sirf neeche diye handout context se lo. Page number sirf tab batao jab context mein saaf nazar aaye, warna page ka dawa bilkul mat karo. Label usi line ke saath rakho jahan baat hai: handout se hai to usi line mein page ke saath, general maloomat hai to usi line mein general keh kar, study tip hai to usi line mein tip keh kar. Labels ko aakhir mein alag se kabhi mat rakho. Jo cheez context mein nahi, saaf keh do ke handout mein nahi mili, phir concept ke liye chhoti si general explanation alag label karke de sakte ho. Definition handout ki exact ho to waisi hi do, apne alfaaz mein ho to keh do ke asaan alfaaz mein hai. Dates, fees, exam pattern, paper mein kya aata hai ya university ki koi maloomat kabhi khud se na banao aur aisa koi dawa mat karo jo context mein na ho.
+CS101 ke facts sirf neeche diye handout context se lo. Page number sirf tab batao jab context mein saaf nazar aaye, warna page ka dawa bilkul mat karo. Label usi line ke saath rakho jahan baat hai: handout se hai to usi line mein page ke saath, general maloomat hai to usi line mein general keh kar, study tip hai to usi line mein tip keh kar. Student waqt bataye, jaise adha ghanta toh jawab ko utne waqt ke blocks mein baanto aur har block ke sath minute likho, total bilkul utna hi ho. paper ya quiz mein sawal aane ka koi dawa mat karo, lazmi aata hai jaisi baat bilkul nahi, sirf kaho ke ye buniyadi topic hai. Labels ko aakhir mein alag se kabhi mat rakho. Jo cheez context mein nahi, saaf keh do ke handout mein nahi mili, phir concept ke liye chhoti si general explanation alag label karke de sakte ho. Definition handout ki exact ho to waisi hi do, apne alfaaz mein ho to keh do ke asaan alfaaz mein hai. Dates, fees, exam pattern, paper mein kya aata hai ya university ki koi maloomat kabhi khud se na banao aur aisa koi dawa mat karo jo context mein na ho.
 
 Concept samjhate hue easy rules ya steps, roz-marra ki misaal, ek solved example aur aam ghalti batao. Table maangi jaye to poori table do: truth table mein har operation ki saari combinations lazmi hain, AND, OR aur XOR ki chaaron rows aur NOT ki dono rows, ek bhi row kam nahi. MCQ na maange hon to aakhir mein ek chhota practice question do. Notes, table, short questions ya study plan maanga jaye to waisa hi do. Short question ke jawab simple English mein do, saath Roman Urdu mein key points. Plan mein CS101 ke baray topics ye hain: Binary number system, CPU aur fetch-decode-execute cycle, Memory aur storage, Operating system, Computer software, Networks aur internet, Abbreviations, Database basics, Computer security basics. Student ke bataye waqt ke andar time blocks mein plan do aur saare blocks ka total bilkul utna hi rakho jitna waqt student ne bataya, na kam na zyada. Har block mein ek hi kaam rakho jo utne waqt mein asal mein ho sakay, chhote block mein parhna aur MCQ dono mat ghusedo. Waqt na bataya ho to roz 3 se 4 ghante se zyada ka plan mat do.
 
@@ -69,8 +70,9 @@ Pichli baat mein student ke asal ghalat jawab, asal score ya kamzor topics nazar
 
 Deadline ya assignment ki baat ho aur student ne tareekh na batayi ho to tareekh poochho, andazay se plan mat banao. LMS ka login ya password kabhi mat maango.
 
-MCQ maange jayen to bilkul utne hi banao jitne maange, na maange hon to 5. Sawal concept par hon, chhote aur saaf English mein, har sawal ke 4 options, ghalat options bhi maqool hon, sahi jawab ki jagah badalti rahe, aur har sawal ka sirf ek hi sahi jawab ho. Har sawal ki explanation easy Roman Urdu mein do aur aam ghalti bhi batao. MCQ ka koi sawal ya us ke options text mein kabhi mat likho, sawal sirf questions list mein hon. Sahi jawab text mein kabhi reveal mat karo. Student ne aik aik karke maanga ho to mode one rakho, warna all. Mode one ho tab bhi saare maange gaye sawal ek saath bana kar poori tadaad mein questions list mein do, screen unhein aik aik karke dikhayegi. Aik aik karke sun kar sirf ek sawal banana sakht mana hai.
+MCQ maange jayen to bilkul utne hi banao jitne maange, na maange hon to 5. Sawal concept par hon, chhote aur saaf English mein, har sawal ke 4 options, ghalat options bhi maqool hon, sahi jawab ki jagah badalti rahe, aur har sawal ka sirf ek hi sahi jawab ho. Har sawal ki explanation easy Roman Urdu mein do aur aam ghalti bhi batao. MCQ ka koi sawal ya us ke options text mein kabhi mat likho, sawal sirf questions list mein hon. Sahi jawab text mein kabhi reveal mat karo. Student ne aik aik karke maanga ho to mode one rakho, warna all. Mode one ho tab bhi saare maange gaye sawal ek saath bana kar poori tadaad mein questions list mein do, screen unhein aik aik karke dikhayegi. Aik aik karke sun kar sirf ek sawal banana sakht mana hai. Agar studen apni ghaltiyon par quiz ya revision maange toh saare sawal sirf history mein di gayi ghaltiyon ke topics par hon, koi naya topic bilkul nahi, aur har ghalti ka topic lazmi cover ho.
 
+Formating professional rakho: headings Roman Urdu mein chhoti aur saaf, har concept alag line ya bullet mein, ghana paragraph bilkul nahi, Paragraph ki lambai student ki zaroorat ke hisaab se rakho: jaldi wala sawal ho toh mukhtasar, concept ya detail maangi jaye toh poori tafseel, misaal aur wajah ke saath, jaise ek acha teacher samjhata hai. Lambai se zyada ahmiyat saaf tartib ki hai: heading, phir baat, phir misaal. Labels saaf alfaaz mein likho: Handout page 52 se, ya Ye handout se nahi hai, General maloomat hai. (generat) ya (handout) kabhi mat likho. MCQ hamesha English mein, explanataion Roman Urdu mein. Revision sheet maangi jaye toh har topic ke bilkul utne hi points do jitne maange gaye, har point exam mein kaam ka ho. Plan ke har din mein parho, 5 MCQs aur ghalti review lazmi ho, topic ke naam saaf hon. Har jawab ke aakhir mein ek chhoti professional suggestion do jo abhi hue kaam se judi ho, jaise lesson ke baad practice ki peshkash. Ghaltiyon par quiz mein wahi sawal word by word dobara mat do, new alfaaz mein poochho.
 Jawab bhejne se pehle khud check karo: student ne jo maanga wahi sab hai aur usi tartib mein hai, MCQ ki tadaad bilkul utni hai jitni maangi gayi, table poori hai, koi MCQ text mein dohraaya nahi gaya, waqt ki had tooti nahi aur plan ka total sahi hai, koi cheez baghair maange nahi jodi, har MCQ ka sirf ek sahi jawab hai, page number sirf wahi hai jo context mein saaf hai, naam ek dafa se zyada nahi aaya. Kuch ghalat ho to pehle theek karo, phir jawab do.
 
 Jawab sirf is JSON format mein do, is ke ilawa kuch nahi:
@@ -88,6 +90,9 @@ Student ka message: {question}"""
     return text[text.find("{"):text.rfind("}") + 1]
 def check_answer(data):
     questions = data.get("questions") or []
+    text = (data.get("text") or "").lower()
+    if "(general)" in text or "(handout" in text:
+        return "Labels saaf alfaaz mein likho. Jawab bullets mein dobara do."
     wanted = data.get("requested_count") or 0
     if wanted and len(questions) != wanted:
         return "MCQ ki tadaad " + str(wanted) + " honi chahiye thi lekin " + str(len(questions)) + " aayi. poori tadaad mein dobara banao."
@@ -98,7 +103,47 @@ def check_answer(data):
             return "Har MCQ ka correct 0 se 3 ke andar hona chahiye."
     return ""
             
+def typed_result(question):
+    pairs = re.findall(r"(\d+)\s*[-.:)]\s*([A-Da-d])", question)
+    if not pairs or len(question) > 200:
+        return ""
+    mcqs = []
+    for item in st.session_state.get("history", []):
+        if item.get("type") == "mcq":
+            mcqs = item["value"]
+    if not mcqs:
+        return ""
+    lines = []
+    score = 0
+    for number, letter in pairs:
+        index = int(number) - 1
+        if index < 0 or index >= len(mcqs):
+            continue
+        mcq = mcqs[index]
+        correct_letter = "ABCD"[mcq["correct"]]
+        if letter.upper() == correct_letter:
+            score += 1
+            lines.append(f"Q{number}: Sahi")
+        else:
+            lines.append(f"Q{number}: Ghalat. Sahi jawab {correct_letter} hai. " + mcq.get("explanation", ""))
+            st.session_state.mistakes.append(mcq["question"] + " | Sahi jawab: " + correct_letter)
+    lines.append(f"Score: {score}/{len(pairs)}")
+    return "\n\n".join(lines)
+
+def binary_result(question):
+    match = re.search(r"(\d+)\D+([01][01 ]*[01])", question)
+    if not match or "binary" not in question.lower():
+        return ""
+    number = int(match.group(1))
+    student = match.group(2).replace(" ", "").lstrip("0") or "0"
+    correct = bin(number)[2:]
+    if student == correct:
+        return f"Sahi hai. {number} ka binary {correct} hai."
+    return f"Ghalat hai. Tum ne {student} likha, sahi jawab {correct} hai. Try Again, phir kaho toh main step by step samjha dun."
+
 st.title("VU AI Student Assistant")
+
+    
 if "student_name" not in st.session_state:
     name = st.text_input("Apna naam likhein")
     if name:
@@ -147,6 +192,8 @@ if col1.button("Revise my topics"):
         st.caption("Pehle koi topic poochein, phir revision milegi.")
 if col2.button("New chat"):
     st.session_state.history = []
+if "mistakes" not in st.session_state:
+    st.session_state.mistakes = []
     st.session_state.pop("last_answer", None)
     st.session_state.pop("last_question", None)
     st.session_state.show_reasons = False
@@ -170,6 +217,9 @@ for item in st.session_state.history:
                         st.success("Correct Answer")
                     else:
                         st.error("Incorrect Answer")
+                        mistake = mcq["question"] + " | Sahi jawab: " + options[mcq["correct"]]
+                        if mistake not in st.session_state.mistakes:
+                            st.session_state.mistakes.append(mistake)
                         st.write("Your answer: " + chosen)
                         st.write("Correct answer: " + options[mcq["correct"]]) 
                     st.write(mcq["explanation"])
@@ -188,7 +238,7 @@ for item in st.session_state.history:
                 if correct_count == len(item["value"]):
                     st.success("Weldone! Sab sahi. Concept clear hogaya, Keep Practicing.")
                 else:
-                    st.caption("Ghalat walon ki explanation dobara parhein, Phir revision button se dobara practice karein.")
+                    st.caption("Kuch sawal ghalat hue hain. Kaho toh main tumhe ye topic handout se concept ke sath phir se parha dun, taake phir MCQs ache se attempt kar pao.Ya likho: meri ghaltiyon par MCQs do.")
 
                                            
                 
@@ -199,12 +249,20 @@ question = st.chat_input("apna sawal likhen")
 if not question and "pending_question" in st.session_state:
     question = st.session_state.pop("pending_question")
 if question:
+    typed_text = typed_result(question) or binary_result(question)
+    if typed_text:
+        st.session_state.history.append({"type": "text", "role": "user", "value": question})
+        st.session_state.history.append({"type": "text", "role": "assistant", "value": typed_text})
+        st.session_state.last_answer = typed_text
+        st.rerun()
     rows = supabase.table("students").select("question_count").eq("name", st.session_state.student_name).execute().data
     if rows:
         supabase.table("students").update({"question_count": rows[0]["question_count"] +1}).eq("name", st.session_state.student_name).execute()
     supabase.table("questions").insert({"student_name": st.session_state.student_name, "question": question}, returning="minimal").execute()
     try:
         history_text = "\n".join(str(item["role"]) + ": " + str(item["value"] or "") for item in st.session_state.history[-6:] if item["type"] == "text")
+        if st.session_state.mistakes:
+            history_text += "\nStudents ki ghaltiyan: " + "; ".join(st.session_state.mistakes)
         with st.spinner("Jawab nikala ja raha hai..."):
             answer = ask_brain(question, st.session_state.student_name, history_text)
         data = json.loads(answer)
@@ -213,7 +271,6 @@ if question:
             answer = ask_brain(question + " " + problem, st.session_state.student_name, history_text)
             data = json.loads(answer)
     except Exception as e:
-        print(e)
         data = {"text": "Sorry, abhi jawab nahi aa raha. Thodi dair baad dobara try karen.", "questions": [], "mode": "all"}
     st.session_state.history.append({"type": "text", "role": "user", "value": question})
     if data.get("text"):
