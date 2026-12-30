@@ -154,12 +154,15 @@ supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 
 if "visit_recorded" not in st.session_state:
     st.session_state.visit_recorded = True
-    rows = supabase.table("students").select("*").eq("name", st.session_state.student_name).execute().data
-    if rows:
-        supabase.table("students").update({"visits": rows[0]["visits"] + 1}).eq("name", st.session_state.student_name).execute()
-        st.session_state.returning = True
-    else:
-        supabase.table("students").insert({"name": st.session_state.student_name}, returning="minimal").execute()
+    try:
+        rows = supabase.table("students").select("*").eq("name", st.session_state.student_name).execute().data
+        if rows:
+            supabase.table("students").update({"visits": rows[0]["visits"] + 1}).eq("name", st.session_state.student_name).execute()
+            st.session_state.returning = True
+        else:
+            supabase.table("students").insert({"name": st.session_state.student_name}, returning="minimal").execute()
+            st.session_state.returning = False
+    except Exception:
         st.session_state.returning = False
 
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
