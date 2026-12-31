@@ -91,7 +91,7 @@ Student ka message: {question}"""
 def check_answer(data):
     questions = data.get("questions") or []
     text = (data.get("text") or "").lower()
-    if "(general)" in text or "(handout" in text:
+    if "(general)" in text or "(handout" in text or "heading:" in text or "suggestion:" in text or re.search(r"[\u0600-\u06FF]", text):
         return "Labels saaf alfaaz mein likho. Jawab bullets mein dobara do."
     wanted = data.get("requested_count") or 0
     if wanted and len(questions) != wanted:
@@ -273,6 +273,8 @@ if question:
         if problem:
             answer = ask_brain(question + " " + problem, st.session_state.student_name, history_text)
             data = json.loads(answer)
+        if not any(word in question.lower() for word in ["mcq", "quiz", "practice", "sawal", "question"]):
+            data["questions"] = []
     except Exception as e:
         data = {"text": "Sorry, abhi jawab nahi aa raha. Thodi dair baad dobara try karen.", "questions": [], "mode": "all"}
     st.session_state.history.append({"type": "text", "role": "user", "value": question})
