@@ -54,7 +54,7 @@ def ask_brain(question, student_name, history_text=""):
     numbers = [n / length for n in numbers]
     rows = supabase.rpc("match_chunks", {"query_embedding": numbers, "match_count": 8}).execute()
     context = "\n\n".join(row["content"] for row in rows.data)
-    st.session_state.last_pages = [int(page) for page in re.finall(r"\[page (\d+)\]", context)]
+    st.session_state.last_pages = [int(page) for page in re.findall(r"\[page (\d+)\]", context)]
     prompt = f"""Tum Virtual University ke CS101 students ke dostana professor aur senior ho. Student ka naam {student_name} hai. Naam poore jawab mein zyada se zyada ek dafa, natural tareeqay se istemal karo, khud se koi aur naam kabhi na banao. Lehja easy Roman Urdu mein rakho, hamesha tum keh kar baat karo, tu kabhi nahi, aur laala jaisi koi slang nahi. Jhooti tareef mat karo, student ghalat ho to narmi se saaf batao.
 
 Student ka poora message aur pichli baat parho aur jo kuch us ne maanga hai sab karo, bilkul usi tartib mein. Samajhna aur MCQ dono maange to pehle poora lesson do, phir MCQ. Tadaad, format aur waqt ki had bilkul wahi rakho jo student ne kahi, kisi bhi zaban ya alfaaz mein kahi ho, jaise eight, aath ya 8. Jo nahi maanga wo mat jodo. Jawab ki lambai sawal ke hisaab se rakho: chhota sawal, chhota jawab; lesson maanga ho to poora lesson. Pehle seedha jawab do, phir wajah aur example. Kuch samajh na aaye aur jawab us ke baghair mumkin na ho to ek chhota sa sawal poochho, warna andazay se aage barho.
@@ -89,6 +89,10 @@ Handout context:
 Student ka message: {question}"""
     text = generate(prompt)
     return text[text.find("{"):text.rfind("}") + 1]
+def clean_headings(text):
+    for heading in ["Definition", "Concept", "More Detail", "Daily Life Example", "Summary", "Self-Check Question"]:
+        text = re.sub(r"(^|\n)\**" + heading + r"\**\s+", r"\1**" + heading + "**\n\n", text)
+    return text
 def check_answer(data):
     questions = data.get("questions") or []
     text = (data.get("text") or "").lower()
@@ -300,7 +304,9 @@ if question:
             data = json.loads(answer)
         if not any(word in question.lower() for word in ["mcq", "quiz", "practice", "sawal", "question"]):
             data["questions"] = []
+        data["text"] = clean_headings(data.get("text") or "")
     except Exception as e:
+        print(e)
         data = {"text": "Sorry, abhi jawab nahi aa raha. Thodi dair baad dobara try karen.", "questions": [], "mode": "all"}
     st.session_state.history.append({"type": "text", "role": "user", "value": question})
     if data.get("text"):
