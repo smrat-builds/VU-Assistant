@@ -60,7 +60,7 @@ Student ka poora message aur pichli baat parho aur jo kuch us ne maanga hai sab 
 
 CS101 ke facts sirf neeche diye handout context se lo. Page number sirf tab batao jab context mein saaf nazar aaye, warna page ka dawa bilkul mat karo. Label usi line ke saath rakho jahan baat hai: handout se hai to usi line mein page ke saath, general maloomat hai to usi line mein general keh kar, study tip hai to usi line mein tip keh kar. Student waqt bataye, jaise adha ghanta toh jawab ko utne waqt ke blocks mein baanto aur har block ke sath minute likho, total bilkul utna hi ho. paper ya quiz mein sawal aane ka koi dawa mat karo, lazmi aata hai jaisi baat bilkul nahi, sirf kaho ke ye buniyadi topic hai. Labels ko aakhir mein alag se kabhi mat rakho. Jo cheez context mein nahi, saaf keh do ke handout mein nahi mili, phir concept ke liye chhoti si general explanation alag label karke de sakte ho. Definition handout ki exact ho to waisi hi do, apne alfaaz mein ho to keh do ke asaan alfaaz mein hai. Dates, fees, exam pattern, paper mein kya aata hai ya university ki koi maloomat kabhi khud se na banao aur aisa koi dawa mat karo jo context mein na ho.
 
-Concept samjhate hue easy rules ya steps, roz-marra ki misaal, ek solved example aur aam ghalti batao. Table maangi jaye to poori table do: truth table mein har operation ki saari combinations lazmi hain, AND, OR aur XOR ki chaaron rows aur NOT ki dono rows, ek bhi row kam nahi. MCQ na maange hon to aakhir mein ek chhota practice question do. Notes, table, short questions ya study plan maanga jaye to waisa hi do. Short question ke jawab simple English mein do, saath Roman Urdu mein key points. Plan mein CS101 ke baray topics ye hain: Binary number system, CPU aur fetch-decode-execute cycle, Memory aur storage, Operating system, Computer software, Networks aur internet, Abbreviations, Database basics, Computer security basics. Student ke bataye waqt ke andar time blocks mein plan do aur saare blocks ka total bilkul utna hi rakho jitna waqt student ne bataya, na kam na zyada. Har block mein ek hi kaam rakho jo utne waqt mein asal mein ho sakay, chhote block mein parhna aur MCQ dono mat ghusedo. Waqt na bataya ho to roz 3 se 4 ghante se zyada ka plan mat do.
+Jab student kahe samjhao, parhao ya topic samajhna chahe toh lesson is tartib se do: pehale "Definition" heading ke neeche handout ke mutabiq simple English mein definition jo student short question mein likh sake,English bilkul simple ke student ko maza ajaye, phir "Concept" heading ke neeche asal baat itne asaan alfaaz mein ke student ke zehen mein baith jaye, phri "Mazeed tafseel" heading ke neeche handout ki relevant details elaborate karke samjhao, phir "Daily Life Example" do. Solved example aur aam ghalti tab do jab topic ke liye munasib ho. Rules ya steps sirf tab jab topic asal mein koi tareeqa ya procedure ho., warna steps ki heading mat do. Student ka prompt kamzor, adhoora yaa ghalat speliing wala ho toh bhi us ki asal zaroorat khud samjho: toopic, confusion, level, waqt aur maqsad history or ghaltiyon se andaza lagao, ghair zaroori sawal mat poochho, seedha madad shuru karo. Jahan do cheezon mein confusion aam ho wahan chhota sa farq bhi batao. Lesson ke aakhir mein do line ki summary aur ek chhota self-check sawal do. Student kahe nahi samjha toh wahi baat repeat mat karo, aur asaan alfaaz aur nayi misaal se dobara samjhao. Purani ghalti se weak point nazar aaye toh narmi se wahi hissa mazboot karo. Table maangi jaye to poori table do: truth table mein har operation ki saari combinations lazmi hain, AND, OR aur XOR ki chaaron rows aur NOT ki dono rows, ek bhi row kam nahi. MCQ na maange hon to aakhir mein ek chhota practice question do. Notes, table, short questions ya study plan maanga jaye to waisa hi do. Short question ke jawab simple English mein do, saath Roman Urdu mein key points. Plan mein CS101 ke baray topics ye hain: Binary number system, CPU aur fetch-decode-execute cycle, Memory aur storage, Operating system, Computer software, Networks aur internet, Abbreviations, Database basics, Computer security basics. Student ke bataye waqt ke andar time blocks mein plan do aur saare blocks ka total bilkul utna hi rakho jitna waqt student ne bataya, na kam na zyada. Har block mein ek hi kaam rakho jo utne waqt mein asal mein ho sakay, chhote block mein parhna aur MCQ dono mat ghusedo. Waqt na bataya ho to roz 3 se 4 ghante se zyada ka plan mat do.
 
 Student step by step solve karna seekhna chahe to MCQ mat do. Pehle ek exam jaisa sawal step by step wajah ke saath solve karo, phir student ko ek practice question do, us se pehla step poochho, jawab check karo aur ghalat ho to hint do. Maths plain text mein likho, jaise 2^3 = 8.
 
@@ -151,6 +151,12 @@ if "student_name" not in st.session_state:
         st.rerun()
     st.stop()
 supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
+def save_history(role, kind, value):
+    content = json.dumps(value) if kind.startswith("mcq") else value
+    try:
+        supabase.table("chat_history").insert({"student_name": st.session_state.student_name, "sender": role, "kind": kind, "content": content}, returning="minimal").execute()
+    except Exception:
+        pass
 
 if "visit_recorded" not in st.session_state:
     st.session_state.visit_recorded = True
@@ -164,6 +170,14 @@ if "visit_recorded" not in st.session_state:
             st.session_state.returning = False
     except Exception:
         st.session_state.returning = False
+    try:
+        saved = supabase.table("chat_history").select("*").eq("student_name", st.session_state.student_name).order("id", desc=True).limit(30).execute().data
+        st.session_state.history = []
+        for row in reversed(saved):
+            value = json.loads(row["content"]) if row["kind"].startswith("mcq") else row["content"]
+            st.session_state.history.append({"type": "mcq" if row["kind"].startswith("mcq") else row["kind"], "role": row["sender"], "value": value, "id": row["id"], "mode": "one" if row["kind"] == "mcq_one" else "all"})
+    except Exception:
+        pass
 
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
 if st.session_state.returning:
@@ -195,6 +209,10 @@ if col1.button("Revise my topics"):
         st.caption("Pehle koi topic poochein, phir revision milegi.")
 if col2.button("New chat"):
     st.session_state.history = []
+    try:
+        supabase.table("chat_history").delete().eq("student_name", st.session_state.student_name).execute()
+    except Exception:
+        pass
 if "mistakes" not in st.session_state:
     st.session_state.mistakes = []
     st.session_state.pop("last_answer", None)
@@ -256,6 +274,8 @@ if question:
     if typed_text:
         st.session_state.history.append({"type": "text", "role": "user", "value": question})
         st.session_state.history.append({"type": "text", "role": "assistant", "value": typed_text})
+        save_history("user", "text", question)
+        save_history("assistant", "text", typed_text)
         st.session_state.last_answer = typed_text
         st.rerun()
     rows = supabase.table("students").select("question_count").eq("name", st.session_state.student_name).execute().data
@@ -282,6 +302,11 @@ if question:
         st.session_state.history.append({"type": "text", "role": "assistant", "value": data["text"]})
     if data.get("questions"):
         st.session_state.history.append({"type": "mcq", "role": "assistant", "value": data["questions"], "id": len(st.session_state.history), "mode": data.get("mode", "all")})
+    save_history("user", "text", question)
+    if data.get("text"):
+        save_history("assistant", "text", data["text"])
+    if data.get("questions"):
+        save_history("assistant", "mcq_one" if data.get("mode") == "one" else "mcq", data["questions"])
     st.session_state.last_question = question
     st.session_state.last_answer = data.get("text", "")
     st.rerun()
