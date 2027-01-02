@@ -126,6 +126,8 @@ def check_answer(data):
         return "Labels saaf alfaaz mein likho. Jawab bullets mein dobara do."
     if "definition:" in text and "key points" in text and "\n" not in (data.get("text") or ""):
             return "Har sawal heading mein alag line par, jawab neeche, key point alag line par likho."
+    if data.get("short_count") and "key points" in (data.get("text") or "").lower():
+        return "Short sawal sirf short_questions list mein do, text mein sirf chhoti intro rakho."
     if data.get("short_count") and len(data.get("short_questions") or []) != data.get("short_count"):
         return "Short sawal bilkul utne do jitne maange gaye, har sawal alag item mein."
     if len(str(data.get("suggestion") or "").strip()) < 10:
