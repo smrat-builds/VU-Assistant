@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import json
 import re
 import os
@@ -14,7 +13,7 @@ def generate(prompt):
     last_error = None
     for model in models:
         try:
-            response = completion(model=model, messages=[{"role": "user", "content": prompt}])
+            response = completion(model=model, messages=[{"role": "user", "content": prompt}], response_format={"type": "json_object"})
             return response.choices[0].message.content
         except Exception as e:
             last_error = e
@@ -53,8 +52,16 @@ def ask_brain(question, student_name, history_text=""):
     length = sum(n * n for n in numbers) ** 0.5
     numbers = [n / length for n in numbers]
     rows = supabase.rpc("match_chunks", {"query_embedding": numbers, "match_count": 8}).execute()
+    clean = " ".join(w for w in re.findall(r"[a-zA-Z]+", question.lower()) if w not in ["yaar", "ke", "ka", "ki", "ko", "do", "samjhao", "mujhe", "mcq", "mcqs", "short", "question", "questions", "jawab", "par", "aur", "phir", "aik", "ek", "karke", "bhi", "hai", "kya"]) or question
+    words = supabase.rpc("keyword_chunks", {"query_text": clean, "match_count": 8}).execute()
+    scores = {}
+    for ranked in (words.data, rows.data):
+        for rank, row in enumerate(ranked, start=1):
+            scores[row["id"]] = scores.get(row["id"], 0) + 1 / (60 + rank)
+    merged = {row["id"]: row for row in words.data + rows.data}
+    rows.data = sorted(merged.values(), key=lambda row: scores[row["id"]], reverse=True)[:8]
     context = "\n\n".join(row["content"] for row in rows.data)
-    st.session_state.last_pages = [int(page) for page in re.findall(r"\[page (\d+)\]", context)]
+    st.session_state.last_pages = [row["page"] for row in rows.data if row.get("page")]
     prompt = f"""Tum Virtual University ke CS101 students ke dostana professor aur senior ho. Student ka naam {student_name} hai. Naam poore jawab mein zyada se zyada ek dafa, natural tareeqay se istemal karo, khud se koi aur naam kabhi na banao. Lehja easy Roman Urdu mein rakho, hamesha tum keh kar baat karo, tu kabhi nahi, aur laala jaisi koi slang nahi. Jhooti tareef mat karo, student ghalat ho to narmi se saaf batao.
 
 Student ka poora message aur pichli baat parho aur jo kuch us ne maanga hai sab karo, bilkul usi tartib mein. Samajhna aur MCQ dono maange to pehle poora lesson do, phir MCQ. Tadaad, format aur waqt ki had bilkul wahi rakho jo student ne kahi, kisi bhi zaban ya alfaaz mein kahi ho, jaise eight, aath ya 8. Jo nahi maanga wo mat jodo. Jawab ki lambai sawal ke hisaab se rakho: chhota sawal, chhota jawab; lesson maanga ho to poora lesson. Pehle seedha jawab do, phir wajah aur example. Kuch samajh na aaye aur jawab us ke baghair mumkin na ho to ek chhota sa sawal poochho, warna andazay se aage barho.
@@ -77,8 +84,12 @@ Formating professional rakho: headings simple English mein chhoti aur saaf, samj
 Jawab bhejne se pehle khud check karo: student ne jo maanga wahi sab hai aur usi tartib mein hai, MCQ ki tadaad bilkul utni hai jitni maangi gayi, table poori hai, koi MCQ text mein dohraaya nahi gaya, waqt ki had tooti nahi aur plan ka total sahi hai, koi cheez baghair maange nahi jodi, har MCQ ka sirf ek sahi jawab hai, page number sirf wahi hai jo context mein saaf hai, naam ek dafa se zyada nahi aaya. Kuch ghalat ho to pehle theek karo, phir jawab do.
 
 Jawab sirf is JSON format mein do, is ke ilawa kuch nahi:
-{{"text": "lesson ya jawab yahan", "questions": [{{"question": "...", "options": ["...", "...", "...", "..."], "correct": 0, "explanation": "..."}}], "mode": "all", "requested_count": 0}}
+{{"format": "lesson ya mcq ya both ya other", "handout": true, "text": "lesson ya jawab yahan", "definition": "...", "concept": "...", "more_detail": "...", "example": "...", "short_questions": [{{"question": "...", "answer": "...", "key_points": "..."}}], "questions": [{{"question": "...", "options": ["...", "...", "...", "..."], "correct": 0, "explanation": "..."}}], "mode": "all", "requested_count": 0, "short_count": 0, "suggestion": "..."}}
 requested_count mein wo tadaad likho jo student ne MCQ ki maangi, MCQ na maange hon to 0. MCQ na maange hon to questions khaali list rakho. Sirf MCQ maange hon to text mein chhoti si intro line rakho.
+Lesson samjhane par requested_count 0 rakho, chahe student quiz ka zikr kare.
+Student tadaad na likhe lekin MCQs maange toh requested_count 5 rakho.
+format: sirf lesson ho toh lesson, sirf MCQ hon toh mcq, dono hon toh both, warna other. handout sirf tab true jab jawab handout context se ho, naam ya aam baat par false. MCQ-only mein definition, concept, more_detail, example khaali rakho. Short question ya exam jawab maanga jaye toh format other rakho, lesson ke hisse khaali rakho, aur text mein seedha exam mein likhne wala jawab do.
+short sawal short_questions list mein do, har ek ka question, answer aur key_points bhara ho, text mein sirf chhoti intro rakho. short_count mein maange gay short sawalon ki tadaad likho, har sawal alag item ho. suggestion mein ek chhoti next-step suggestion lazmi likho.
 
 Pichli baat:
 {history_text}
@@ -88,16 +99,40 @@ Handout context:
 
 Student ka message: {question}"""
     text = generate(prompt)
-    return text[text.find("{"):text.rfind("}") + 1]
+    return json.dumps(json.JSONDecoder().raw_decode(text[text.find("{"):])[0])
 def clean_headings(text):
+    text = re.sub(r"\\n|\\bn(?=\\*\\*)", "\n\n", text)
     for heading in ["Definition", "Concept", "More Detail", "Daily Life Example", "Summary", "Self-Check Question"]:
         text = re.sub(r"(^|\n)\**" + heading + r"\**\s+", r"\1**" + heading + "**\n\n", text)
     return text
+def clean_pages(text):
+    text = re.sub(r"\(?(Handout )?page \d+\)?", "", text, flags=re.IGNORECASE)
+    pages = st.session_state.get("last_pages", [])
+    if pages:
+        text = text.rstrip() + "\n\n**Source:** Handout page " + str(pages[0])
+    return text
+    if "\n.\n" in (data.get("text") or ""):
+        return False
 def check_answer(data):
+    if data.get("format") not in ["lesson", "mcq", "both", "other"]:
+        return "format lesson, mcq, both ya other mein se ek rakho."
+    if data.get("format") == "mcq" and data.get("definition"):
+        return "Sirf MCQ maange gaye hain, lesson ke hisse khaali rakho."
+    if data.get("format") in ["lesson", "both"] and not all(len(str(data.get(k) or "").strip()) > 10 for k in ["definition", "concept", "more_detail", "example"]):
+        return "Lesson ke saare hisse bharo: definition, concept, more_detail, example."
     questions = data.get("questions") or []
-    text = (data.get("text") or "").lower()
-    if "(general)" in text or "(handout" in text or "heading:" in text or "suggestion:" in text or re.search(r"[\u0600-\u06FF]", text):
+    text = " ".join(str(data.get(k) or "") for k in ["text", "definition", "concept", "more_detail", "example"]).lower()
+    if "(general" in text or "heading:" in text or "suggestion:" in text or re.search(r"[\u0600-\u06FF]", text):
         return "Labels saaf alfaaz mein likho. Jawab bullets mein dobara do."
+    if "definition:" in text and "key points" in text and "\n" not in (data.get("text") or ""):
+            return "Har sawal heading mein alag line par, jawab neeche, key point alag line par likho."
+    if data.get("short_count") and len(data.get("short_questions") or []) != data.get("short_count"):
+        return "Short sawal bilkul utne do jitne maange gaye, har sawal alag item mein."
+    if len(str(data.get("suggestion") or "").strip()) < 10:
+        return "Aakhir mein ek chhoti next-step suggestion do."
+    for sq in data.get("short_questions") or []:
+        if not all(len(str(sq.get(k) or "").strip()) > 10 for k in ["question", "key_points"]):
+            return "Har short sawal ka question, answer aur key_points poora bharo."
     wanted = data.get("requested_count") or 0
     pages = st.session_state.get("last_pages", [])
     cited = [int(page) for page in re.findall(r"page (\d+)", text)]
@@ -163,10 +198,23 @@ supabase = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 def save_history(role, kind, value):
     content = json.dumps(value) if kind.startswith("mcq") else value
     try:
-        supabase.table("chat_history").insert({"student_name": st.session_state.student_name, "sender": role, "kind": kind, "content": content}, returning="minimal").execute()
+        rows = supabase.table("chat_history").insert({"student_name": st.session_state.student_name, "sender": role, "kind": kind, "content": content}).execute().data
+        return rows[0]["id"] if rows else None
+    except Exception:
+        return None
+def save_attempt(item_id, i, options):
+    if "attempts" not in st.session_state:
+        st.session_state["attempts"][f"{item_id}_{i}"] = chosen_index
+    chosen = st.session_state.get(f"mcq_{item_id}_{i}")
+    if not isinstance(item_id, int) or chosen not in options:
+        return
+    chosen_index = options.index(chosen)
+    st.session_state.attempts[f"{item_id}_{i}"] = chosen_index
+    try:
+        supabase.table("mcq_attempts").upsert({"student_name": 
+st.session_state.student_name, "history_id": item_id, "question_index": i, "chosen_index": chosen_index}, on_conflict="student_name,history_id,question_index").execute()
     except Exception:
         pass
-
 if "visit_recorded" not in st.session_state:
     st.session_state.visit_recorded = True
     try:
@@ -187,6 +235,11 @@ if "visit_recorded" not in st.session_state:
             st.session_state.history.append({"type": "mcq" if row["kind"].startswith("mcq") else row["kind"], "role": row["sender"], "value": value, "id": row["id"], "mode": "one" if row["kind"] == "mcq_one" else "all"})
     except Exception:
         pass
+    try:
+        saved_attempts = supabase.table("mcq_attempts").select("*").eq("student_name", st.session_state.student_name).execute().data
+        st.session_state.attempts = {f"{row['history_id']}_{row['question_index']}": row["chosen_index"] for row in saved_attempts}
+    except Exception:
+        st.session_state.attempts = {}
 
 st.subheader("Greetings! Aaj mein ap ki kaise madad karoon?")
 if st.session_state.returning:
@@ -218,7 +271,9 @@ if col1.button("Revise my topics"):
         st.caption("Pehle koi topic poochein, phir revision milegi.")
 if col2.button("New chat"):
     st.session_state.history = []
+    st.session_state.attempts = {}
     try:
+        supabase.table("mcq_attempts").delete().eq("student_name", st.session_state.student_name).execute()
         supabase.table("chat_history").delete().eq("student_name", st.session_state.student_name).execute()
     except Exception:
         pass
@@ -231,6 +286,8 @@ if "mistakes" not in st.session_state:
 
 if "history" not in st.session_state:
     st.session_state.history = []
+if "attempts" not in st.session_state:
+    st.session_state.attempts = {}
 for item in st.session_state.history:
     with st.chat_message(item.get("role", "assistant")):
         if item["type"] == "mcq":
@@ -241,7 +298,11 @@ for item in st.session_state.history:
                 st.write(mcq["question"])
                 labels = ["A", "B", "C", "D"]
                 options = [f"{labels[j]}. {option}" for j, option in enumerate(mcq["options"])]
-                chosen = st.radio("Select Your Option", options, index=None, key=f"mcq_{item['id']}_{i}", label_visibility="collapsed")
+                radio_key = f"mcq_{item['id']}_{i}"
+                saved_index = st.session_state.get("attempts", {}).get(f"{item['id']}_{i}")
+                if saved_index is not None and radio_key not in st.session_state:
+                    st.session_state[radio_key] = options[saved_index]
+                chosen = st.radio("Select Your Option", options, index=None, key=radio_key, label_visibility= "collapsed", on_change=save_attempt, args=(item["id"], i, options))
                 if chosen is not None:
                     if chosen == options[mcq["correct"]]:
                         st.success("Correct Answer")
@@ -264,6 +325,7 @@ for item in st.session_state.history:
                         correct_count += 1
             if answered == len(item["value"]):
                 st.markdown(f"### Your Result: {correct_count}/{len(item['value'])}")
+
                 st.write(f"Percentage: {correct_count * 100 // len(item['value'])}%")
                 if correct_count == len(item["value"]):
                     st.success("Weldone! Sab sahi. Concept clear hogaya, Keep Practicing.")
@@ -296,28 +358,44 @@ if question:
         if st.session_state.mistakes:
             history_text += "\nStudents ki ghaltiyan: " + "; ".join(st.session_state.mistakes)
         with st.spinner("Jawab nikala ja raha hai..."):
-            answer = ask_brain(question, st.session_state.student_name, history_text)
-        data = json.loads(answer)
-        problem = check_answer(data)
-        if problem:
-            answer = ask_brain(question + " " + problem, st.session_state.student_name, history_text)
-            data = json.loads(answer)
+            data = None
+            problem = "Jawab sirf sahi JSON mein do."
+            for attempt in range(2):
+                try:
+                    data = json.loads(ask_brain(question + (" " + problem if attempt else ""), st.session_state.student_name, history_text))
+                except Exception:
+                    continue
+                problem = check_answer(data)
+                if not problem:
+                    break
+            if data is None or problem:
+                raise ValueError(problem)
         if not any(word in question.lower() for word in ["mcq", "quiz", "practice", "sawal", "question"]):
             data["questions"] = []
-        data["text"] = clean_headings(data.get("text") or "")
+        if data.get("short_questions"):
+            data["text"] = (data.get("text") or "") + "\n\n" + "\n\n".join(f"### {i}. {sq['question']}\n\n{sq['answer']}\n\n**Key Points:** {sq['key_points']}" for i, sq in enumerate(data["short_questions"], start=1))
+        if data.get("format") in ["lesson", "both"] and data.get("definition"):
+            data["text"] = "**Definition**\n\n" + data["definition"] + "\n\n**Concept**\n\n" + data.get("concept", "") + "\n\n**More Detail**\n\n" + data.get("more_detail", "") + "\n\n**Daily Life Example**\n\n" + data.get("example", "")
+        data["text"] = (data.get("text") or "") + "\n\n" + data["suggestion"]
+        if data.get("handout") and data.get("format") != "mcq":
+            data["text"] = clean_pages(clean_headings(data.get("text") or ""))
+        else:
+            data["text"] = clean_headings(data.get("text") or "")
+        if any(word in question.lower() for word in ["aik aik", "ek ek", "one by one", "aik karke", "ek karke"]):
+            data["mode"] = "one"
     except Exception as e:
-        print(e)
-        data = {"text": "Sorry, abhi jawab nahi aa raha. Thodi dair baad dobara try karen.", "questions": [], "mode": "all"}
+            data = {"text": "Sorry, abhi jawab nahi aa raha. Thodi dair baad dobara try karen.", "questions": [], "mode": "all"}
+    save_history("user", "text", question)
+    if data.get("text"):
+        save_history("assistant", "text", data["text"])
+    mcq_id = None
+    if data.get("questions"):
+        mcq_id = save_history("assistant", "mcq_one" if data.get("mode") == "one" else "mcq", data["questions"])
     st.session_state.history.append({"type": "text", "role": "user", "value": question})
     if data.get("text"):
         st.session_state.history.append({"type": "text", "role": "assistant", "value": data["text"]})
     if data.get("questions"):
-        st.session_state.history.append({"type": "mcq", "role": "assistant", "value": data["questions"], "id": len(st.session_state.history), "mode": data.get("mode", "all")})
-    save_history("user", "text", question)
-    if data.get("text"):
-        save_history("assistant", "text", data["text"])
-    if data.get("questions"):
-        save_history("assistant", "mcq_one" if data.get("mode") == "one" else "mcq", data["questions"])
+        st.session_state.history.append({"type": "mcq", "role": "assistant", "value": data["questions"], "id": mcq_id if mcq_id else f"local-{len(st.session_history)}", "mode": data.get("mode", "all")})    
     st.session_state.last_question = question
     st.session_state.last_answer = data.get("text", "")
     st.rerun()
@@ -341,4 +419,4 @@ if st.session_state.get("show_reasons"):
             st.session_state.show_reasons = False
             st.toast("Thanks! Feedback mil gaya.")
             st.rerun()
-components.html("<scripts>setTimeout(function(){var m=window.parent.document.querySelector('[data-testid=\"stMain\"]'); if(m){m.scrollTop=m.scrollHeight;}}, 300);</script>", height=0)
+st.iframe("<script>setTimeout(function(){varm=window.parent.document.querySelector('[data-testid=\"stMain\"]'); if(m){m.scrollTop=m.scrollHeight;}},300;</script>", height=1)
